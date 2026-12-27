@@ -38,6 +38,12 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Opt-in side-by-side builds, e.g. `flutter build apk
+        // --android-project-arg=appIdSuffix=.cloud
+        // --android-project-arg=appName="Listo Cloud"`, install next to the
+        // normal app instead of replacing it. Store builds set neither.
+        (project.findProperty("appIdSuffix") as String?)?.let { applicationIdSuffix = it }
+        manifestPlaceholders["appName"] = (project.findProperty("appName") as String?) ?: "Listo"
     }
 
     signingConfigs {
