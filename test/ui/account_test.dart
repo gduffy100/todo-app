@@ -183,6 +183,37 @@ void main() {
       expect(server.members[list.id], isEmpty);
     });
 
+    testWidgets('a list that has not uploaded says so, not "not owner"', (
+      tester,
+    ) async {
+      final server = FakeServer()..offline = true;
+      final setup = memoryDb();
+      final list = await tester.runAsync(() async {
+        final id = await setup.groupsDao.createGroup('Trip');
+        return (await setup.groupsDao.getGroups()).firstWhere(
+          (g) => g.id == id,
+        );
+      });
+      await tester.runAsync(setup.close);
+      final db = await pumpScreen(
+        tester,
+        ShareListScreen(list: list!, isOwner: true),
+        FakeBackend(server, me),
+      );
+      // Still waiting to upload on the screen's own database.
+      await tester.runAsync(
+        () => db.customStatement(
+          'INSERT INTO sync_outbox (row_table, row_id) '
+          "VALUES ('task_groups', ?)",
+          [list.id],
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'friend@example.com');
+      await tester.tap(find.widgetWithText(FilledButton, 'Invite'));
+      await settle(tester);
+      expect(find.textContaining('has not reached the server'), findsOneWidget);
+    });
+
     testWidgets('a member sees people but cannot manage them', (tester) async {
       final server = FakeServer();
       final list = await tester.runAsync(() => ownedList(server));

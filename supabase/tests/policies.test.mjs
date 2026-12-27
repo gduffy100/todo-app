@@ -422,3 +422,59 @@ test('every public table has RLS enabled', async () => {
   );
   assert.deepEqual(rows, []);
 });
+
+// The shape PostgREST sends for `.upsert(rows, onConflict).select('id')`.
+// Upsert also checks the select and update policies against the new row.
+const upsert = (uid, table, row, conflict = 'id') => {
+  const cols = Object.keys(row);
+  return as(
+    uid,
+    `insert into ${table} (${cols.join(', ')})
+     values (${cols.map((_, i) => `$${i + 1}`).join(', ')})
+     on conflict (${conflict}) do update set
+       ${cols.map((c) => `${c} = excluded.${c}`).join(', ')}
+     returning id`,
+    Object.values(row),
+  );
+};
+
+test('new rows of every table can be upserted, as owner and member', async () => {
+  const at = { created_at: T, updated_at: T, deleted_at: null };
+  const later = '2026-02-01T00:00:00Z';
+  const list = (id) => ({ id, name: id, sort_key: 'a', is_system: false, ...at });
+  const label = (id) => ({ id, name: id, color: 1, ...at });
+  const task = (id, groupId) => ({
+    id, group_id: groupId, title: id, notes: '', sort_key: 'a', ...at,
+  });
+
+  assert.deepEqual(await upsert(ALICE, 'task_groups', list('a1')), [{ id: 'a1' }]);
+  assert.deepEqual(await upsert(ALICE, 'labels', label('l1')), [{ id: 'l1' }]);
+  await upsert(ALICE, 'tasks', task('t1', 'a1'));
+  await upsert(ALICE, 'tasks', task('t2', 'a1'));
+  await upsert(ALICE, 'task_labels',
+    { id: 'tl1', task_id: 't1', label_id: 'l1', ...at }, 'task_id,label_id');
+  await upsert(ALICE, 'task_dependencies',
+    { id: 'd1', task_id: 't2', predecessor_id: 't1', ...at },
+    'task_id,predecessor_id');
+
+  // Updates go through the same path, here by a member.
+  await share('a1', ALICE, BOB, 'bob@example.com');
+  assert.deepEqual(
+    await upsert(BOB, 'task_groups', { ...list('a1'), name: 'Trip', updated_at: later }),
+    [{ id: 'a1' }],
+  );
+  assert.deepEqual(
+    await upsert(BOB, 'labels', { ...label('l1'), name: 'Red', updated_at: later }),
+    [{ id: 'l1' }],
+  );
+  await upsert(BOB, 'tasks', task('t3', 'a1'));
+  const [row] = await as(ALICE, `select name, owner_id from task_groups where id = 'a1'`);
+  assert.deepEqual(row, { name: 'Trip', owner_id: ALICE });
+
+  // Still refused for someone with no access.
+  await denied(upsert(MALLORY, 'tasks', task('t4', 'a1')));
+  await denied(
+    upsert(MALLORY, 'task_groups', { ...list('a1'), name: 'Mine', updated_at: later }),
+  );
+  await denied(upsert(MALLORY, 'labels', { ...label('l1'), updated_at: later }));
+});

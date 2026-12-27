@@ -66,10 +66,18 @@ class SyncEngine {
 
   Future<void> _claim(String userId) async {
     final owner = await _dao.getValue(SyncDao.ownerKey);
-    if (owner == userId) return;
-    if (owner != null) throw const AccountMismatch();
+    if (owner != null && owner != userId) throw const AccountMismatch();
+    // Until migration 20261228000000 the server refused every new list and
+    // label, and the push dropped those rows, and the tasks in them, as if
+    // access had been lost. Queue everything once more. That is safe because
+    // a list could never reach the server before then, so no device has
+    // shared lists or evictions that re-sending could disturb.
+    if (owner == userId && await _dao.getValue(SyncDao.resentKey) != null) {
+      return;
+    }
     await db.transaction(() async {
       await _dao.setValue(SyncDao.ownerKey, userId);
+      await _dao.setValue(SyncDao.resentKey, '1');
       await _dao.enqueueEverything();
     });
   }
