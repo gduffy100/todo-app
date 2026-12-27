@@ -614,13 +614,18 @@ void main() {
       expect(server.tables['task_groups'], isNot(contains(trip)));
       expect(await phone.db.syncDao.pendingCount(), 0);
 
-      // The server is fixed, and the app updated: earlier versions never
-      // recorded the re-send.
-      server.refused.clear();
+      // The app is updated (earlier versions never recorded the re-send) and
+      // syncs once before the server is fixed: that must not use it up.
       await phone.db.customStatement('DELETE FROM sync_state WHERE key = ?', [
         SyncDao.resentKey,
       ]);
       await phone.sync();
+      expect(server.tables['task_groups'], isNot(contains(trip)));
+      expect(await phone.db.syncDao.getValue(SyncDao.resentKey), isNull);
+
+      server.refused.clear();
+      await phone.sync();
+      expect(await phone.db.syncDao.getValue(SyncDao.resentKey), isNotNull);
       expect(server.tables['task_groups'], contains(trip));
       expect(
         server.tables['tasks']!.values.map((t) => t['title']),

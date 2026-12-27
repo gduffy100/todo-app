@@ -6,7 +6,7 @@
 -- policies now test the row's own columns, and only look in other tables.
 
 -- True if the caller is a member (not the owner) of the list.
-create function public.is_list_member(p_list_id text)
+create or replace function public.is_list_member(p_list_id text)
 returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (
@@ -16,7 +16,7 @@ as $$
 $$;
 
 -- True if the label is on a task the caller can reach.
-create function public.label_on_my_task(p_label_id text)
+create or replace function public.label_on_my_task(p_label_id text)
 returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (
@@ -30,8 +30,8 @@ revoke execute on function public.is_list_member(text),
 grant execute on function public.is_list_member(text),
   public.label_on_my_task(text) to authenticated;
 
-drop policy task_groups_select on public.task_groups;
-drop policy task_groups_update on public.task_groups;
+drop policy if exists task_groups_select on public.task_groups;
+drop policy if exists task_groups_update on public.task_groups;
 create policy task_groups_select on public.task_groups for select
   to authenticated
   using (owner_id = auth.uid() or public.is_list_member(id));
@@ -40,8 +40,8 @@ create policy task_groups_update on public.task_groups for update
   using (owner_id = auth.uid() or public.is_list_member(id))
   with check (owner_id = auth.uid() or public.is_list_member(id));
 
-drop policy labels_select on public.labels;
-drop policy labels_update on public.labels;
+drop policy if exists labels_select on public.labels;
+drop policy if exists labels_update on public.labels;
 create policy labels_select on public.labels for select
   to authenticated
   using (owner_id = auth.uid() or public.label_on_my_task(id));

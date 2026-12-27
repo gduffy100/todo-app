@@ -48,6 +48,7 @@ class SyncEngine {
   /// this device's data into a second account, and [SyncInterrupted] if the
   /// user signs out part way through.
   Future<void> sync(String userId) async {
+    _refusedOwnRow = false;
     await _claim(userId);
     await _adoptSeedRows(userId);
     await _push(userId);
@@ -56,7 +57,14 @@ class SyncEngine {
     await Backup(db).repair();
     // Send repairs, and rows held back for a parent, now rather than later.
     if (await _dao.pendingCount() > 0) await _push(userId);
+    if (!_refusedOwnRow && await _dao.getValue(SyncDao.resentKey) == null) {
+      await _dao.setValue(SyncDao.resentKey, '1');
+    }
   }
+
+  /// Set when the server refuses a list or label this user owns, which it
+  /// did for every new one before migration 20261228000000.
+  var _refusedOwnRow = false;
 
   void _checkUser(String userId) {
     if (backend.currentUser?.id != userId) throw const SyncInterrupted();
@@ -69,15 +77,16 @@ class SyncEngine {
     if (owner != null && owner != userId) throw const AccountMismatch();
     // Until migration 20261228000000 the server refused every new list and
     // label, and the push dropped those rows, and the tasks in them, as if
-    // access had been lost. Queue everything once more. That is safe because
-    // a list could never reach the server before then, so no device has
-    // shared lists or evictions that re-sending could disturb.
+    // access had been lost. Queue everything again on each pass until one
+    // goes by with none of this user's own lists or labels refused, so a
+    // server not yet migrated cannot use up the retry. That is safe because a
+    // list could never reach the server before then, so no device has shared
+    // lists or evictions that re-sending could disturb.
     if (owner == userId && await _dao.getValue(SyncDao.resentKey) != null) {
       return;
     }
     await db.transaction(() async {
       await _dao.setValue(SyncDao.ownerKey, userId);
-      await _dao.setValue(SyncDao.resentKey, '1');
       await _dao.enqueueEverything();
     });
   }
@@ -234,7 +243,11 @@ class SyncEngine {
             // yet, so the child looks unreachable. Keep it for the next push.
             // Anything else was refused because access was lost; the access
             // check after the pull corrects the local copy.
-            if (await _parentQueued(table, rows[o.rowId]!)) held.add(o.seq);
+            if (await _parentQueued(table, rows[o.rowId]!)) {
+              held.add(o.seq);
+            } else if (await _ownedHere(table, o.rowId, userId)) {
+              _refusedOwnRow = true;
+            }
           }
         }
       }
@@ -254,6 +267,19 @@ class SyncEngine {
         await _apply(table, await _whereIn(table, 'id', lost));
       }
     }
+  }
+
+  /// True for a list or label that is this user's, or not uploaded yet.
+  Future<bool> _ownedHere(String table, String id, String userId) async {
+    if (table != 'task_groups' && table != 'labels') return false;
+    final row = await db
+        .customSelect(
+          'SELECT owner_id FROM $table WHERE id = ?',
+          variables: [Variable.withString(id)],
+        )
+        .getSingleOrNull();
+    final owner = row?.read<String?>('owner_id');
+    return row != null && (owner == null || owner == userId);
   }
 
   Future<bool> _parentQueued(String table, Map<String, dynamic> row) async =>

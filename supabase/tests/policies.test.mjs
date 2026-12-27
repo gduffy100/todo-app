@@ -477,4 +477,8 @@ test('new rows of every table can be upserted, as owner and member', async () =>
     upsert(MALLORY, 'task_groups', { ...list('a1'), name: 'Mine', updated_at: later }),
   );
   await denied(upsert(MALLORY, 'labels', { ...label('l1'), updated_at: later }));
+
+  // A member reaches a label only through a task in a list they share.
+  await upsert(ALICE, 'labels', label('l2'));
+  await denied(upsert(BOB, 'labels', { ...label('l2'), updated_at: later }));
 });
