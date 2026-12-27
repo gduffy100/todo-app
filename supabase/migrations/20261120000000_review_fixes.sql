@@ -18,7 +18,19 @@ grant execute on function public.my_lists() to authenticated;
 -- Realtime does not apply RLS to DELETE events, so every subscriber was sent
 -- the (list_id, user_id) of anyone leaving any list. Clients notice losing
 -- access on their next pass instead.
-alter publication supabase_realtime drop table public.list_members;
+-- Skipped where it was never added (e.g. a project whose realtime tables were
+-- changed in the dashboard).
+do $$
+begin
+  if exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public' and tablename = 'list_members'
+  ) then
+    alter publication supabase_realtime drop table public.list_members;
+  end if;
+end;
+$$;
 
 -- A member reordering their own lists rewrote the shared list's position for
 -- everyone. List order stays the owner's; a member's reorder applies only on
