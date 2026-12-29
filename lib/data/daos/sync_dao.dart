@@ -14,6 +14,10 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
   static const ownerKey = 'owner_user_id';
   static const knownListsKey = 'known_list_ids';
   static const sharedListsKey = 'shared_list_ids';
+
+  /// Set once everything has been queued again after the server stopped
+  /// refusing new lists and labels (migration 20261228000000).
+  static const resentKey = 'resent_after_upsert_fix';
   static String cursorKey(String table) => 'cursor_$table';
 
   Future<String?> getValue(String key) async => (await (select(

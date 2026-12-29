@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/db.dart';
 import '../../data/sync/cloud_backend.dart';
+import '../../state/providers.dart';
 import '../../state/sync.dart';
 
 /// Who has a list. The owner can also invite people and remove them.
@@ -38,9 +39,21 @@ class _ShareListScreenState extends ConsumerState<ShareListScreen> {
     super.dispose();
   }
 
-  Future<void> _load() => _guard(() async {
-    // A new list has to reach the server before it can be shared.
+  /// A new list has to reach the server before it can be shared. The server
+  /// would otherwise report that we do not own it.
+  Future<void> _upload() async {
+    final db = ref.read(databaseProvider);
     await ref.read(syncControllerProvider.notifier).syncNow();
+    if (await db.syncDao.isPending('task_groups', widget.list.id)) {
+      throw const CloudException(
+        'This list has not reached the server yet. '
+        'Check you are online, then try again.',
+      );
+    }
+  }
+
+  Future<void> _load() => _guard(() async {
+    await _upload();
     final people = await _backend.people(widget.list.id);
     final invites = widget.isOwner
         ? await _backend.sentInvites(widget.list.id)
@@ -71,7 +84,7 @@ class _ShareListScreenState extends ConsumerState<ShareListScreen> {
       return;
     }
     await _guard(() async {
-      await ref.read(syncControllerProvider.notifier).syncNow();
+      await _upload();
       await _backend.invite(widget.list.id, email);
       _email.clear();
       _invites = await _backend.sentInvites(widget.list.id);

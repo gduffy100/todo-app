@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/data/backup.dart';
+import 'package:todo_app/data/daos/sync_dao.dart';
 import 'package:todo_app/data/db.dart';
 import 'package:todo_app/data/sync/cloud_backend.dart';
 import 'package:todo_app/data/sync/sync_engine.dart';
@@ -599,6 +600,42 @@ void main() {
         ], before);
       },
     );
+  });
+
+  group('server refusing new lists (fixed in 20261228000000)', () {
+    test('rows dropped by an earlier version are sent once more', () async {
+      final phone = Device(server, alice);
+      await phone.db.groupsDao.createGroup('Trip');
+      final trip = await phone.list('Trip');
+      server.refused.add(trip);
+      await phone.sync();
+      await phone.addTask('Book flights', 'Trip');
+      await phone.sync();
+      expect(server.tables['task_groups'], isNot(contains(trip)));
+      expect(await phone.db.syncDao.pendingCount(), 0);
+
+      // The app is updated (earlier versions never recorded the re-send) and
+      // syncs once before the server is fixed: that must not use it up.
+      await phone.db.customStatement('DELETE FROM sync_state WHERE key = ?', [
+        SyncDao.resentKey,
+      ]);
+      await phone.sync();
+      expect(server.tables['task_groups'], isNot(contains(trip)));
+      expect(await phone.db.syncDao.getValue(SyncDao.resentKey), isNull);
+
+      server.refused.clear();
+      await phone.sync();
+      expect(await phone.db.syncDao.getValue(SyncDao.resentKey), isNotNull);
+      expect(server.tables['task_groups'], contains(trip));
+      expect(
+        server.tables['tasks']!.values.map((t) => t['title']),
+        contains('Book flights'),
+      );
+
+      server.upserted.clear();
+      await phone.sync();
+      expect(server.upserted, isEmpty);
+    });
   });
 
   group('migration', () {
