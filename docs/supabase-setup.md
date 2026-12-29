@@ -73,3 +73,6 @@ cd supabase/tests
 npm ci
 npm test
 ```
+
+## Keeping a free project awake
+Free Supabase projects pause after a week without use. `.github/workflows/keep-alive.yml` queries the project every Monday and Thursday using the `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` secrets. Run it by hand from the Actions tab to check it. GitHub turns scheduled workflows off after 60 days without repository activity and emails you first; turn it back on from the Actions tab.
