@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/sync/cloud_backend.dart';
 import 'data/sync/supabase_backend.dart';
+import 'state/providers.dart';
 import 'state/sync.dart';
 import 'ui/screens/home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
   // Without connection details the app simply runs local-only.
   CloudBackend? backend;
   if (SupabaseConfig.isConfigured) {
@@ -21,7 +24,10 @@ Future<void> main() async {
   }
   runApp(
     ProviderScope(
-      overrides: [cloudBackendProvider.overrideWithValue(backend)],
+      overrides: [
+        cloudBackendProvider.overrideWithValue(backend),
+        preferencesProvider.overrideWithValue(prefs),
+      ],
       child: const TodoApp(),
     ),
   );

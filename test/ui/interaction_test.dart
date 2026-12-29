@@ -5,18 +5,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'harness.dart';
 
 void main() {
-  testWidgets('add a task with the FAB', (tester) async {
+  testWidgets('type tasks straight into the bar at the bottom', (tester) async {
     final db = await pumpApp(tester, compactSize);
-    await tester.tap(find.byTooltip('Add task'));
+    final field = find.byKey(const ValueKey('quick-add'));
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    await tester.enterText(field, 'Fix fence');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);
-    await tester.enterText(find.byType(TextField), 'Fix fence');
-    await tester.tap(find.text('Save'));
+    // Enter adds it and leaves the field ready for the next one.
+    expect(find.text('Fix fence'), findsOneWidget);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+
+    await tester.enterText(field, 'Paint shed');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);
 
-    expect(find.text('Fix fence'), findsOneWidget);
-    final today = await groupId(db, 'Today');
-    final views = await db.tasksDao.loadViews(groupId: today);
-    expect(views.single.task.title, 'Fix fence');
+    final views = await tester.runAsync(
+      () async => db.tasksDao.loadViews(groupId: await groupId(db, 'Today')),
+    );
+    expect(views!.map((v) => v.task.title).toSet(), {
+      'Fix fence',
+      'Paint shed',
+    });
+  });
+
+  testWidgets('the arrow button adds the typed task', (tester) async {
+    final db = await pumpApp(tester, compactSize);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.widgetWithIcon(IconButton, Icons.arrow_upward),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add')),
+      'Fix fence',
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Add task'));
+    await settle(tester);
+    final views = await tester.runAsync(db.tasksDao.loadViews);
+    expect(views!.single.task.title, 'Fix fence');
+  });
+
+  testWidgets('a blank entry adds nothing', (tester) async {
+    final db = await pumpApp(tester, compactSize);
+    await tester.enterText(find.byKey(const ValueKey('quick-add')), '   ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    expect(await db.tasksDao.loadViews(), isEmpty);
   });
 
   testWidgets('long-press drag a task onto a group chip moves it', (

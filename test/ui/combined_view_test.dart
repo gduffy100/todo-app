@@ -89,14 +89,16 @@ void main() {
     final db = await pumpApp(tester, compactSize, seed: seedTwo);
     await combine(tester, ['Tomorrow']);
 
-    await tester.tap(find.byTooltip('Add task'));
-    await settle(tester);
-    await tester.enterText(find.byType(TextField), 'Sand door');
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byTooltip('Choose the list for new tasks'));
     await settle(tester);
     await tester.tap(find.text('Tomorrow').last);
     await settle(tester);
-    await tester.tap(find.text('Save'));
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add')),
+      'Sand door',
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Add task'));
     await settle(tester);
 
     final tomorrow = await groupId(db, 'Tomorrow');

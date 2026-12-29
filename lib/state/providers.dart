@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/db.dart';
 import '../data/models.dart';
@@ -94,8 +95,25 @@ final labelFilterProvider =
       () => ValueHolder(const LabelFilter()),
     );
 
-final showCompletedProvider = NotifierProvider<ValueHolder<bool>, bool>(
-  () => ValueHolder(true),
+/// This device's settings, which are not synced. Null unless overridden (as
+/// in main and some tests): settings then last only while the app runs.
+final preferencesProvider = Provider<SharedPreferences?>((ref) => null);
+
+/// Whether completed tasks are shown. Remembered on this device.
+class ShowCompleted extends Notifier<bool> {
+  static const key = 'show_completed';
+
+  @override
+  bool build() => ref.watch(preferencesProvider)?.getBool(key) ?? true;
+
+  void set(bool value) {
+    state = value;
+    ref.read(preferencesProvider)?.setBool(key, value);
+  }
+}
+
+final showCompletedProvider = NotifierProvider<ShowCompleted, bool>(
+  ShowCompleted.new,
 );
 
 /// One section of the task view: a list and its visible tasks.

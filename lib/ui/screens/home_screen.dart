@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/db.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../../state/sync.dart';
 import '../layout/breakpoints.dart';
 import '../widgets/group_nav.dart';
 import '../widgets/label_filter_bar.dart';
+import '../widgets/quick_add_bar.dart';
 import '../widgets/task_editor.dart';
 import '../widgets/task_list.dart';
 import 'account_screen.dart';
@@ -40,18 +40,20 @@ class _SinglePaneLayout extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // While typing, give the room to the tasks and the field being typed in.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       appBar: AppBar(title: const _Title(), actions: const [_MainMenu()]),
       body: Column(
         children: [
-          const LabelFilterBar(),
+          if (!typing) const LabelFilterBar(),
           Expanded(
             child: TaskList(size: size, onOpen: (t) => _openSheet(context, t)),
           ),
+          const QuickAddBar(),
         ],
       ),
-      floatingActionButton: const _AddTaskButton(),
-      bottomNavigationBar: const GroupBar(),
+      bottomNavigationBar: typing ? null : const GroupBar(),
     );
   }
 
@@ -88,7 +90,6 @@ class _ExpandedLayout extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const _Title(), actions: const [_MainMenu()]),
-      floatingActionButton: const _AddTaskButton(selectAfterCreate: true),
       body: Row(
         children: [
           const GroupRail(),
@@ -104,6 +105,11 @@ class _ExpandedLayout extends ConsumerWidget {
                     onOpen: (t) =>
                         ref.read(selectedTaskIdProvider.notifier).set(t.id),
                   ),
+                ),
+                // No bottom bar below it here, so keep clear of the system bar.
+                const SafeArea(
+                  top: false,
+                  child: QuickAddBar(selectAfterCreate: true),
                 ),
               ],
             ),
@@ -151,90 +157,6 @@ class _Title extends ConsumerWidget {
     };
     return Text(text, overflow: TextOverflow.ellipsis);
   }
-}
-
-class _AddTaskButton extends ConsumerWidget {
-  const _AddTaskButton({this.selectAfterCreate = false});
-  final bool selectAfterCreate;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return FloatingActionButton(
-      tooltip: 'Add task',
-      onPressed: () async {
-        final lists = ref.read(currentListsProvider);
-        if (lists.isEmpty) return;
-        // New tasks pick up the active label filter so they stay visible.
-        final filter = ref.read(labelFilterProvider);
-        final selection = ref.read(selectedTaskIdProvider.notifier);
-        final dao = ref.read(databaseProvider).tasksDao;
-        final result = await _showNewTaskDialog(context, lists);
-        if (result == null) return;
-        final id = await dao.createTask(
-          title: result.title,
-          groupId: result.listId,
-          labelIds: filter.labelIds,
-        );
-        if (selectAfterCreate) selection.set(id);
-      },
-      child: const Icon(Icons.add),
-    );
-  }
-}
-
-/// Asks for a task title and, in the combined view, which list it goes in.
-Future<({String title, String listId})?> _showNewTaskDialog(
-  BuildContext context,
-  List<TaskGroup> lists,
-) {
-  final controller = TextEditingController();
-  var listId = lists.first.id;
-  return showDialog<({String title, String listId})>(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) {
-        void submit() {
-          final title = controller.text.trim();
-          if (title.isNotEmpty) {
-            Navigator.pop(context, (title: title, listId: listId));
-          }
-        }
-
-        return AlertDialog(
-          title: const Text('New task'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: controller,
-                autofocus: true,
-                maxLength: 500,
-                decoration: const InputDecoration(labelText: 'Name'),
-                onSubmitted: (_) => submit(),
-              ),
-              if (lists.length > 1)
-                DropdownButtonFormField<String>(
-                  initialValue: listId,
-                  decoration: const InputDecoration(labelText: 'List'),
-                  items: [
-                    for (final l in lists)
-                      DropdownMenuItem(value: l.id, child: Text(l.name)),
-                  ],
-                  onChanged: (v) => setState(() => listId = v ?? listId),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(onPressed: submit, child: const Text('Save')),
-          ],
-        );
-      },
-    ),
-  );
 }
 
 class _MainMenu extends ConsumerWidget {
