@@ -18,7 +18,11 @@ class LabelFilterBar extends ConsumerWidget {
     // Wraps onto more lines, up to a quarter of the screen, then scrolls.
     return ConstrainedBox(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height / 4,
+        // Of the space left above the keyboard, not the whole screen.
+        maxHeight:
+            (MediaQuery.sizeOf(context).height -
+                MediaQuery.viewInsetsOf(context).bottom) /
+            4,
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

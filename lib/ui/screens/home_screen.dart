@@ -40,18 +40,20 @@ class _SinglePaneLayout extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // While typing, give the room to the tasks and the field being typed in.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       appBar: AppBar(title: const _Title(), actions: const [_MainMenu()]),
       body: Column(
         children: [
-          const LabelFilterBar(),
+          if (!typing) const LabelFilterBar(),
           Expanded(
             child: TaskList(size: size, onOpen: (t) => _openSheet(context, t)),
           ),
           const QuickAddBar(),
         ],
       ),
-      bottomNavigationBar: const GroupBar(),
+      bottomNavigationBar: typing ? null : const GroupBar(),
     );
   }
 
@@ -104,7 +106,11 @@ class _ExpandedLayout extends ConsumerWidget {
                         ref.read(selectedTaskIdProvider.notifier).set(t.id),
                   ),
                 ),
-                const QuickAddBar(selectAfterCreate: true),
+                // No bottom bar below it here, so keep clear of the system bar.
+                const SafeArea(
+                  top: false,
+                  child: QuickAddBar(selectAfterCreate: true),
+                ),
               ],
             ),
           ),

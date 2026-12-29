@@ -20,14 +20,15 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          # Signed out, this RPC is refused with "permission denied", but only
-          # after Postgres has run the call, which is all that counts as use.
-          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 \
+          # Signed out, this RPC is refused by Postgres itself ("permission
+          # denied", code 42501), which shows the database ran the call. A bad
+          # key is refused by the gateway instead, without that code.
+          body=$(curl -sS --max-time 60 \
             -X POST "$SUPABASE_URL/rest/v1/rpc/my_lists" \
             -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
             -H "Content-Type: application/json" -d '{}')
-          echo "HTTP $status"
-          case "$status" in
-            200|401|403) ;;
-            *) echo "Unexpected response; is the project paused?"; exit 1 ;;
+          echo "$body"
+          case "$body" in
+            *'"42501"'*) ;;
+            *) echo "The database did not answer; is the project paused?"; exit 1 ;;
           esac

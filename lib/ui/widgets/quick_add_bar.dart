@@ -36,12 +36,21 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
     // New tasks pick up the active label filter so they stay visible.
     final filter = ref.read(labelFilterProvider);
     final selection = ref.read(selectedTaskIdProvider.notifier);
+    final dao = ref.read(databaseProvider).tasksDao;
     _controller.clear();
     _focus.requestFocus();
-    final id = await ref
-        .read(databaseProvider)
-        .tasksDao
-        .createTask(title: title, groupId: listId, labelIds: filter.labelIds);
+    final String id;
+    try {
+      id = await dao.createTask(
+        title: title,
+        groupId: listId,
+        labelIds: filter.labelIds,
+      );
+    } catch (_) {
+      // Give the title back rather than lose it.
+      if (mounted && _controller.text.isEmpty) _controller.text = title;
+      rethrow;
+    }
     if (widget.selectAfterCreate) selection.set(id);
   }
 
@@ -49,8 +58,11 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
   Widget build(BuildContext context) {
     final lists = ref.watch(currentListsProvider);
     if (lists.isEmpty) return const SizedBox.shrink();
-    final target =
-        lists.firstWhereOrNull((l) => l.id == _listId) ?? lists.first;
+    final chosen = lists.firstWhereOrNull((l) => l.id == _listId);
+    // A choice ends when its list stops being shown, so it cannot come back
+    // unnoticed when that list is shown again.
+    if (chosen == null) _listId = null;
+    final target = chosen ?? lists.first;
     final scheme = Theme.of(context).colorScheme;
 
     return Material(
@@ -68,7 +80,8 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
                   for (final l in lists)
                     PopupMenuItem(value: l.id, child: Text(l.name)),
                 ],
-                child: Padding(
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,

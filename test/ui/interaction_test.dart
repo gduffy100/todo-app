@@ -48,7 +48,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Add task'));
     await settle(tester);
-    final views = await tester.runAsync(() => db.tasksDao.loadViews());
+    final views = await tester.runAsync(db.tasksDao.loadViews);
     expect(views!.single.task.title, 'Fix fence');
   });
 

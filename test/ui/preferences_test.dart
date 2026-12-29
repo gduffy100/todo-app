@@ -54,7 +54,9 @@ void main() {
     expect(find.text('Done'), findsOneWidget);
     await tester.tap(find.byTooltip('Menu'));
     await settle(tester);
-    await tester.tap(find.text('Show completed'));
+    await tester.tap(
+      find.widgetWithText(CheckedPopupMenuItem<String>, 'Show completed'),
+    );
     await settle(tester);
     expect(find.text('Done'), findsNothing);
 
@@ -99,5 +101,25 @@ void main() {
     final bar = tester.getRect(find.byType(LabelFilterBar));
     expect(bar.height, lessThanOrEqualTo(compactSize.height / 4));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('landscape with the keyboard up does not overflow', (
+    tester,
+  ) async {
+    tester.view.viewInsets = const FakeViewPadding(bottom: 180);
+    addTearDown(tester.view.resetViewInsets);
+    await pumpApp(
+      tester,
+      const Size(760, 360),
+      seed: (db) async {
+        for (var i = 0; i < 12; i++) {
+          await db.labelsDao.createLabel('Label $i', 0xFF00897B);
+        }
+      },
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('quick-add')), findsOneWidget);
+    // Filtering stays as it was; only the chips and list bar step aside.
+    expect(find.byType(LabelFilterBar), findsNothing);
   });
 }
